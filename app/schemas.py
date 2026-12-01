@@ -21,6 +21,39 @@ class AskResponse(BaseModel):
     )
 
 
+class DiffChunk(BaseModel):
+    version: str
+    document: str
+    page: int
+    heading: str | None = None
+    start_line: int
+    end_line: int
+    content: str
+    citation: str
+    score: float
+
+
+class DiffRequest(BaseModel):
+    query: str
+    from_version: str = Field(default="2.7", description="Source Spring Boot version (e.g. '2.7')")
+    to_version: str = Field(default="3.3", description="Target Spring Boot version (e.g. '3.3', '3.5')")
+    top_k: int = Field(default=5, ge=1, le=20, description="Number of chunks per version to compare")
+
+
+class DiffResponse(BaseModel):
+    query: str
+    from_version: str
+    to_version: str
+    summary: str
+    model: str
+    fallback_used: bool
+    from_chunks: list[DiffChunk] = Field(default_factory=list)
+    to_chunks: list[DiffChunk] = Field(default_factory=list)
+    from_citations: list[str] = Field(default_factory=list)
+    to_citations: list[str] = Field(default_factory=list)
+    unified_diff: str = ""
+
+
 class ModelUsage(BaseModel):
     model: str
     calls: int
