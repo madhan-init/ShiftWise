@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShiftWise — Spring Boot Version-Locked Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>ShiftWise</h1>
+      <span class="subtitle">Version-locked Spring Boot migration assistant</span>
+    </div>
+    <div class="version-switch" role="group" aria-label="Spring Boot version switch">
+      <span class="label">Target Version:</span>
+      <button type="button" class="ver-btn" data-version="2.7">2.7</button>
+      <button type="button" class="ver-btn active" data-version="3.3">3.3</button>
+      <button type="button" class="ver-btn" data-version="3.5">3.5</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="ask">Ask (Version-Locked)</button>
+      <button type="button" class="tab-btn" data-tab="diff">Side-by-Side Diff</button>
+      <button type="button" class="tab-btn" data-tab="review">Upgrade PR Review</button>
+    </nav>
+
+    <section id="tab-ask" class="tab-panel active">
+      <form id="ask-form" class="card">
+        <label for="ask-input">Ask a Spring Boot question (locked to version <strong id="locked-ver-label">3.3</strong>)</label>
+        <div class="input-row">
+          <input id="ask-input" type="text" placeholder="e.g. In Spring Boot 3.3, what replaced spring.redis.host?" required />
+          <button type="submit" class="primary-btn">Ask</button>
+        </div>
+      </form>
+      <div id="ask-result" class="card result-box hidden">
+        <div class="meta-row">
+          <span id="ask-meta" class="badge"></span>
+          <div id="ask-citations" class="citations"></div>
+        </div>
+        <pre id="ask-answer" class="prose"></pre>
+      </div>
+    </section>
+
+    <section id="tab-diff" class="tab-panel">
+      <form id="diff-form" class="card">
+        <div class="diff-controls">
+          <label>From:
+            <select id="diff-from">
+              <option value="2.7" selected>2.7</option>
+              <option value="3.3">3.3</option>
+              <option value="3.5">3.5</option>
+            </select>
+          </label>
+          <label>To:
+            <select id="diff-to">
+              <option value="2.7">2.7</option>
+              <option value="3.3" selected>3.3</option>
+              <option value="3.5">3.5</option>
+            </select>
+          </label>
+        </div>
+        <div class="input-row">
+          <input id="diff-input" type="text" placeholder="e.g. RedisProperties or DataSourceAutoConfiguration" required />
+          <button type="submit" class="primary-btn">Compare</button>
+        </div>
+      </form>
+      <div id="diff-result" class="hidden">
+        <div class="card">
+          <h3>Migration Summary</h3>
+          <pre id="diff-summary" class="prose"></pre>
+        </div>
+        <div class="side-by-side">
+          <div class="card pane">
+            <h4 id="diff-from-title">From</h4>
+            <div id="diff-from-cites" class="citations"></div>
+            <pre id="diff-from-code" class="code-block"></pre>
+          </div>
+          <div class="card pane">
+            <h4 id="diff-to-title">To</h4>
+            <div id="diff-to-cites" class="citations"></div>
+            <pre id="diff-to-code" class="code-block"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-review" class="tab-panel">
+      <form id="review-form" class="card">
+        <div class="diff-controls">
+          <label>From:
+            <select id="review-from">
+              <option value="2.7" selected>2.7</option>
+              <option value="3.3">3.3</option>
+            </select>
+          </label>
+          <label>To:
+            <select id="review-to">
+              <option value="3.3" selected>3.3</option>
+              <option value="3.5">3.5</option>
+            </select>
+          </label>
+        </div>
+        <label for="review-diff">Paste unified git diff</label>
+        <textarea id="review-diff" rows="7" placeholder="diff --git a/application.properties b/application.properties&#10;+spring.redis.host=localhost" required></textarea>
+        <button type="submit" class="primary-btn">Review PR</button>
+      </form>
+      <div id="review-result" class="card result-box hidden">
+        <div class="meta-row">
+          <span id="review-status" class="badge"></span>
+          <div id="review-citations" class="citations"></div>
+        </div>
+        <p id="review-summary"></p>
+        <ul id="review-comments" class="comment-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span id="usage-bar">Usage: loading...</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
