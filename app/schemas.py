@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -52,6 +54,33 @@ class DiffResponse(BaseModel):
     from_citations: list[str] = Field(default_factory=list)
     to_citations: list[str] = Field(default_factory=list)
     unified_diff: str = ""
+
+
+class ReviewPRRequest(BaseModel):
+    diff: str = Field(..., min_length=1, description="Unified git diff / patch of the upgrade PR")
+    from_version: str = Field(default="2.7", description="Source Spring Boot version (e.g. '2.7')")
+    to_version: str = Field(default="3.3", description="Target Spring Boot version (e.g. '3.3', '3.5')")
+    top_k: int = Field(default=5, ge=1, le=20, description="Number of chunks to retrieve")
+
+
+class PRReviewComment(BaseModel):
+    file: str
+    line: int | None = None
+    severity: Literal["error", "warning", "info"] = "warning"
+    issue: str
+    suggested_fix: str
+    citations: list[str] = Field(default_factory=list)
+
+
+class ReviewPRResponse(BaseModel):
+    from_version: str
+    to_version: str
+    summary: str
+    approved: bool
+    comments: list[PRReviewComment] = Field(default_factory=list)
+    citations: list[str] = Field(default_factory=list)
+    model: str
+    fallback_used: bool
 
 
 class ModelUsage(BaseModel):
