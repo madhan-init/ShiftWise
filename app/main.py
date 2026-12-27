@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from app.config import Settings, get_settings
 from app.db import get_usage, init_db, log_call
 from app.llm import LLMError, complete
+from app.pr_review import review_pr
 from app.rag import query_diff, query_rag
 from app.schemas import (
     AskRequest,
@@ -14,6 +15,9 @@ from app.schemas import (
     DiffRequest,
     DiffResponse,
     ModelUsage,
+    PRReviewComment,
+    ReviewPRRequest,
+    ReviewPRResponse,
     UsageResponse,
 )
 
@@ -116,6 +120,42 @@ def diff(body: DiffRequest, settings: SettingsDep) -> DiffResponse:
         from_citations=res.from_citations,
         to_citations=res.to_citations,
         unified_diff=res.unified_diff,
+    )
+
+
+@app.post("/review-pr")
+def review_pull_request(body: ReviewPRRequest, settings: SettingsDep) -> ReviewPRResponse:
+    """Review an upgrade PR diff against version-locked Spring Boot source chunks."""
+    db = settings.usage_db_path
+    try:
+        res = review_pr(
+            diff=body.diff,
+            from_version=body.from_version,
+            to_version=body.to_version,
+            top_k=body.top_k,
+            settings=settings,
+            completer=complete,
+        )
+    except LLMError as exc:
+        _log_error_and_raise(db, exc)
+    log_call(
+        db,
+        model=res.model,
+        input_tokens=res.input_tokens,
+        output_tokens=res.output_tokens,
+        cost_usd=res.cost_usd,
+        fallback_used=res.fallback_used,
+        latency_ms=res.latency_ms,
+    )
+    return ReviewPRResponse(
+        from_version=res.from_version,
+        to_version=res.to_version,
+        summary=res.summary,
+        approved=res.approved,
+        comments=[PRReviewComment(**c) for c in res.comments],
+        citations=res.citations,
+        model=res.model,
+        fallback_used=res.fallback_used,
     )
 
 

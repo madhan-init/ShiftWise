@@ -7,6 +7,7 @@
 | GET | `/health` | — | `{ status, app, environment }` | 200 |
 | POST | `/ask` | `{ question, version?, top_k? }` | `{ answer, model, fallback_used, version, citations[] }` | 200, 422, 502 |
 | POST | `/diff` | `{ query, from_version?, to_version?, top_k? }` | `{ query, from_version, to_version, summary, model, fallback_used, from_chunks[], to_chunks[], from_citations[], to_citations[], unified_diff }` | 200, 422, 502 |
+| POST | `/review-pr` | `{ diff, from_version?, to_version?, top_k? }` | `{ from_version, to_version, summary, approved, comments[], citations[], model, fallback_used }` | 200, 422, 502 |
 | GET | `/usage` | — | `{ total_calls, total_input_tokens, total_output_tokens, total_cost_usd, fallback_calls, by_model[] }` | 200 |
 
 ### POST /ask
@@ -25,6 +26,14 @@ Compares two Spring Boot releases side-by-side (`from_version` vs. `to_version`)
 1. Embeds the comparison topic once and runs version-isolated `pgvector` searches for both `from_version` and `to_version`.
 2. Returns the retrieved source chunks side-by-side along with a line-by-line `unified_diff`.
 3. Prompts the LLM to summarize migration changes with strict per-version citation verification (`from_citations`, `to_citations`).
+4. Logs usage metrics into SQLite and returns 502 if primary and fallback models fail.
+
+### POST /review-pr
+
+Reviews an upgrade pull request diff migrating from `from_version` to `to_version`:
+1. Parses the unified git diff to extract changed files, target line numbers, property keys, and imports.
+2. Retrieves version-locked `pgvector` chunks for `to_version` (refusing ungrounded reviews when retrieval is empty or unavailable).
+3. Prompts the LLM to generate structured JSON review comments (`file`, `line`, `severity`, `issue`, `suggested_fix`) with verified `[document, Page X]` citations.
 4. Logs usage metrics into SQLite and returns 502 if primary and fallback models fail.
 
 ### GET /usage
