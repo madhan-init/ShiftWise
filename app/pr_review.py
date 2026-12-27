@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
+from typing import Any
+
+from app.rag import extract_citations, format_citation
 
 HUNK_HEADER_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 PROP_KEY_RE = re.compile(r"\b([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\b")
@@ -91,3 +95,128 @@ def build_diff_search_query(changes: list[PRFileChange], raw_diff: str) -> str:
     if tokens:
         return " ".join(tokens[:25])
     return raw_diff[:400].strip()
+
+
+def build_pr_review_prompt(
+    diff_text: str,
+    from_version: str,
+    to_version: str,
+    target_chunks: list[dict[str, Any]],
+) -> str:
+    """Construct a structured prompt asking the LLM to review an upgrade PR with cited fixes."""
+    context_blocks = []
+    for idx, chunk in enumerate(target_chunks, start=1):
+        citation = format_citation(chunk["document"], chunk["page"])
+        heading = chunk.get("heading") or "Code snippet"
+        context_blocks.append(
+            f"--- Target {to_version} Context {idx}: {citation} (Scope: {heading}) ---\n"
+            f"{chunk['content'].strip()}"
+        )
+    context_text = "\n\n".join(context_blocks)
+
+    return f"""You are ShiftWise, a senior Spring Boot upgrade reviewer helping a tech lead review a pull request migrating from Spring Boot {from_version} to {to_version}.
+
+### INSTRUCTIONS:
+1. Review the PR diff below strictly against the indexed Spring Boot {to_version} source chunks provided.
+2. Flag deprecated or renamed properties (e.g. properties that silently fail in {to_version}), outdated `javax.*` imports, legacy auto-configuration registration, or incompatible API usage.
+3. CITATION REQUIREMENT: Every issue and suggested fix MUST cite exact retrieved chunks using `[DocumentName, Page X]`.
+4. STRICT VERSION ISOLATION: Only cite chunks from Spring Boot {to_version} provided below. Never invent or guess citations.
+5. OUTPUT FORMAT: Respond with ONLY valid JSON matching this schema:
+{{
+  "summary": "Brief overall assessment of the PR migration readiness",
+  "approved": true or false,
+  "comments": [
+    {{
+      "file": "path/to/file",
+      "line": 12,
+      "severity": "error" | "warning" | "info",
+      "issue": "What is wrong for Spring Boot {to_version}",
+      "suggested_fix": "Concrete fix with exact property/class name",
+      "citations": ["[DocumentName, Page X]"]
+    }}
+  ]
+}}
+
+### SPRING BOOT {to_version} SOURCE CONTEXT:
+{context_text}
+
+### PULL REQUEST DIFF ({from_version} -> {to_version}):
+{diff_text}
+
+### JSON REVIEW:"""
+
+
+def _strip_json_fences(raw_text: str) -> str:
+    """Remove optional markdown code fences surrounding a JSON payload."""
+    stripped = raw_text.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        return "\n".join(lines).strip()
+    return stripped
+
+
+def _parse_review_payload(
+    raw_text: str,
+    valid_citations: set[str],
+) -> tuple[str, bool, list[dict[str, Any]], list[str]]:
+    """Parse JSON review output and verify every citation against retrieved chunks."""
+    cleaned = _strip_json_fences(raw_text)
+    verified_all: list[str] = []
+    seen_all: set[str] = set()
+
+    def _collect_verified(cites: list[str]) -> list[str]:
+        kept: list[str] = []
+        for c in cites:
+            if c in valid_citations and c not in kept:
+                kept.append(c)
+            if c in valid_citations and c not in seen_all:
+                seen_all.add(c)
+                verified_all.append(c)
+        return kept
+
+    try:
+        payload = json.loads(cleaned)
+        if not isinstance(payload, dict):
+            raise ValueError("Expected JSON object")
+    except Exception:
+        cites = _collect_verified(extract_citations(raw_text))
+        return raw_text.strip(), False, [], cites
+
+    summary = str(payload.get("summary") or "Upgrade PR review completed.")
+    raw_comments = payload.get("comments") or []
+    verified_comments: list[dict[str, Any]] = []
+
+    for item in raw_comments:
+        if not isinstance(item, dict):
+            continue
+        severity = str(item.get("severity", "warning")).lower()
+        if severity not in {"error", "warning", "info"}:
+            severity = "warning"
+
+        raw_line = item.get("line")
+        line_no = int(raw_line) if isinstance(raw_line, int) or (isinstance(raw_line, str) and raw_line.isdigit()) else None
+
+        comment_cites = list(item.get("citations") or [])
+        comment_cites.extend(extract_citations(str(item.get("issue", ""))))
+        comment_cites.extend(extract_citations(str(item.get("suggested_fix", ""))))
+        verified_cites = _collect_verified(comment_cites)
+
+        verified_comments.append(
+            {
+                "file": str(item.get("file") or "unknown"),
+                "line": line_no,
+                "severity": severity,
+                "issue": str(item.get("issue") or ""),
+                "suggested_fix": str(item.get("suggested_fix") or ""),
+                "citations": verified_cites,
+            }
+        )
+
+    _collect_verified(extract_citations(summary))
+    has_errors = any(c["severity"] == "error" for c in verified_comments)
+    approved = bool(payload.get("approved", not has_errors)) and not has_errors
+    return summary, approved, verified_comments, verified_all
