@@ -2,10 +2,18 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.rag import extract_citations, format_citation
+from app.config import Settings, get_settings
+from app.llm import LLMResult, complete, get_embedder
+from app.rag import (
+    _retrieve_chunks,
+    extract_citations,
+    format_citation,
+    normalize_version,
+)
 
 HUNK_HEADER_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 PROP_KEY_RE = re.compile(r"\b([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\b")
@@ -19,6 +27,24 @@ class PRFileChange:
     file: str
     added_lines: list[tuple[int, str]] = field(default_factory=list)
     removed_lines: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class PRReviewResult:
+    """Structured result returned by the upgrade PR reviewer."""
+
+    from_version: str
+    to_version: str
+    summary: str
+    approved: bool
+    comments: list[dict[str, Any]]
+    citations: list[str]
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    latency_ms: float
+    fallback_used: bool
 
 
 def parse_pr_diff(diff_text: str) -> list[PRFileChange]:
@@ -220,3 +246,79 @@ def _parse_review_payload(
     has_errors = any(c["severity"] == "error" for c in verified_comments)
     approved = bool(payload.get("approved", not has_errors)) and not has_errors
     return summary, approved, verified_comments, verified_all
+
+
+def review_pr(
+    diff: str,
+    from_version: str = "2.7",
+    to_version: str = "3.3",
+    top_k: int = 5,
+    settings: Settings | None = None,
+    completer: Callable[..., LLMResult] | None = None,
+) -> PRReviewResult:
+    """Review an upgrade PR diff against version-locked Spring Boot source chunks."""
+    settings = settings or get_settings()
+    call_llm = completer or complete
+    norm_from = normalize_version(from_version) or from_version
+    norm_to = normalize_version(to_version) or to_version
+
+    changes = parse_pr_diff(diff)
+    search_query = build_diff_search_query(changes, diff)
+
+    query_embedding: list[float] | None = None
+    try:
+        query_embedding = get_embedder(settings).embed_text(search_query)
+    except Exception:
+        query_embedding = None
+
+    chunks: list[dict[str, Any]] = []
+    retrieval_ok = False
+    if query_embedding is not None:
+        chunks, retrieval_ok = _retrieve_chunks(
+            search_query,
+            norm_to,
+            top_k,
+            settings,
+            query_embedding=query_embedding,
+        )
+
+    if not chunks:
+        reason = (
+            f"No indexed Spring Boot {norm_to} source chunks matched this PR diff."
+            if retrieval_ok
+            else f"Source retrieval is unavailable for Spring Boot {norm_to}; refusing ungrounded PR review."
+        )
+        return PRReviewResult(
+            from_version=norm_from,
+            to_version=norm_to,
+            summary=reason,
+            approved=False,
+            comments=[],
+            citations=[],
+            model="version-guard",
+            input_tokens=0,
+            output_tokens=0,
+            cost_usd=0.0,
+            latency_ms=0.0,
+            fallback_used=False,
+        )
+
+    valid_citations = {format_citation(c["document"], c["page"]) for c in chunks}
+    prompt = build_pr_review_prompt(diff, norm_from, norm_to, chunks)
+    llm_result = call_llm(prompt)
+
+    summary, approved, comments, citations = _parse_review_payload(llm_result.text, valid_citations)
+    return PRReviewResult(
+        from_version=norm_from,
+        to_version=norm_to,
+        summary=summary,
+        approved=approved,
+        comments=comments,
+        citations=citations,
+        model=llm_result.model,
+        input_tokens=llm_result.input_tokens,
+        output_tokens=llm_result.output_tokens,
+        cost_usd=llm_result.cost_usd,
+        latency_ms=llm_result.latency_ms,
+        fallback_used=llm_result.fallback_used,
+    )
