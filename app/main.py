@@ -22,7 +22,10 @@ from app.schemas import (
     ReviewPRRequest,
     ReviewPRResponse,
     UsageResponse,
+    VersionsResponse,
+    VersionStats,
 )
+from app.vector_db import get_version_stats
 
 
 @asynccontextmanager
@@ -169,6 +172,25 @@ def review_pull_request(body: ReviewPRRequest, settings: SettingsDep) -> ReviewP
         model=res.model,
         fallback_used=res.fallback_used,
     )
+
+
+@app.get("/versions")
+def versions(settings: SettingsDep) -> VersionsResponse:
+    """List supported Spring Boot versions and indexed pgvector chunk counts."""
+    supported = ["2.7", "3.3", "3.5"]
+    try:
+        rows = get_version_stats(settings.database_url)
+        return VersionsResponse(
+            supported_versions=supported,
+            vector_db_ready=True,
+            indexed=[VersionStats(**r) for r in rows],
+        )
+    except Exception:
+        return VersionsResponse(
+            supported_versions=supported,
+            vector_db_ready=False,
+            indexed=[],
+        )
 
 
 @app.get("/usage")

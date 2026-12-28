@@ -83,6 +83,18 @@ class ReviewPRResponse(BaseModel):
     fallback_used: bool
 
 
+class VersionStats(BaseModel):
+    version: str
+    chunks: int
+    documents: int
+
+
+class VersionsResponse(BaseModel):
+    supported_versions: list[str]
+    vector_db_ready: bool
+    indexed: list[VersionStats] = Field(default_factory=list)
+
+
 class ModelUsage(BaseModel):
     model: str
     calls: int
