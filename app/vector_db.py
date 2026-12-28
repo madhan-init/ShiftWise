@@ -130,3 +130,29 @@ def search_chunks(
                 }
                 for r in rows
             ]
+
+
+def get_version_stats(database_url: str | None = None) -> list[dict[str, Any]]:
+    """Return indexed chunk and unique document counts grouped by Spring Boot version."""
+    import psycopg
+
+    db_url = database_url or get_settings().database_url
+    with psycopg.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT version, COUNT(*) AS chunks, COUNT(DISTINCT document) AS documents
+                FROM chunks
+                GROUP BY version
+                ORDER BY version;
+                """
+            )
+            rows = cur.fetchall()
+            return [
+                {
+                    "version": str(r[0]),
+                    "chunks": int(r[1]),
+                    "documents": int(r[2]),
+                }
+                for r in rows
+            ]
