@@ -25,6 +25,12 @@ Commit after every class. Tag every Friday: `git tag week-N && git push origin w
 - [x] docs/EVAL_v0.md with my 10 questions scored
 - [x] Tag week-3 pushed
 
+## Week 4
+- [x] Strict version-isolation hardening & side-by-side `POST /diff`
+- [x] Upgrade PR Review endpoint (`POST /review-pr`) with cited fixes
+- [x] Minimal Web UI (`GET /`) with version switch, diff viewer, and PR review tab
+- [x] `GET /versions` endpoint & 80-question version-isolation evaluation harness
+
 ## Daily log
 | Date | What I did today | Commit |
 |---|---|---|
@@ -46,3 +52,6 @@ Commit after every class. Tag every Friday: `git tag week-N && git push origin w
 | 04 Nov 2026 | CI workflow (test + docker-smoke), pre-commit hooks, deployed to Render, live link in README | 49b430f |
 | 23 Nov 2026 | Implemented RAG pipeline in POST /ask, citation verification, and unit tests | 9d6234a |
 | 28 Nov 2026 | Document indexing across 3 versions, EVAL_v0.md baseline scores (tag week-3) | 19ea214 |
+| 01 Dec 2026 | Hardened version isolation, added POST /diff endpoint and unit tests | 482b89f |
+| 27 Dec 2026 | Added POST /review-pr pipeline + tests and Web UI HTML/CSS/JS assets | 35cba32 |
+| 28 Dec 2026 | Served Web UI, added GET /versions and 80-question eval harness + docs | 427366c |

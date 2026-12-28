@@ -66,5 +66,12 @@ uvicorn app.main:app --reload
 curl localhost:8000/health
 ```
 
+Then open `http://localhost:8000/` for the Web UI (version switch, side-by-side diff, and PR review), or call the API directly:
+- `GET /versions` — supported releases & indexed `pgvector` chunk counts
+- `POST /ask` — version-locked Q&A with verified `[document, Page X]` citations
+- `POST /diff` — side-by-side version comparison with unified diff
+- `POST /review-pr` — upgrade pull request diff review with cited fixes
+- `python scripts/run_eval.py --dry-run` — run the 80-question version-isolation benchmark
+
 ## Live link
 https://shiftwise-kml6.onrender.com/health
