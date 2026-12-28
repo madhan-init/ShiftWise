@@ -4,7 +4,9 @@
 
 | Method | Path | Request Body | Response | Status Codes |
 |--------|------|-------------|----------|-------------|
+| GET | `/` | — | ShiftWise Web UI (`app/static/index.html`) | 200 |
 | GET | `/health` | — | `{ status, app, environment }` | 200 |
+| GET | `/versions` | — | `{ supported_versions[], vector_db_ready, indexed[] }` | 200 |
 | POST | `/ask` | `{ question, version?, top_k? }` | `{ answer, model, fallback_used, version, citations[] }` | 200, 422, 502 |
 | POST | `/diff` | `{ query, from_version?, to_version?, top_k? }` | `{ query, from_version, to_version, summary, model, fallback_used, from_chunks[], to_chunks[], from_citations[], to_citations[], unified_diff }` | 200, 422, 502 |
 | POST | `/review-pr` | `{ diff, from_version?, to_version?, top_k? }` | `{ from_version, to_version, summary, approved, comments[], citations[], model, fallback_used }` | 200, 422, 502 |
@@ -36,9 +38,20 @@ Reviews an upgrade pull request diff migrating from `from_version` to `to_versio
 3. Prompts the LLM to generate structured JSON review comments (`file`, `line`, `severity`, `issue`, `suggested_fix`) with verified `[document, Page X]` citations.
 4. Logs usage metrics into SQLite and returns 502 if primary and fallback models fail.
 
+### GET /versions
+
+Lists supported Spring Boot releases (`2.7`, `3.3`, `3.5`) along with live `pgvector` chunk and unique document counts per version (`vector_db_ready: false` if PostgreSQL is unreachable).
+
 ### GET /usage
 
 Aggregates all rows from the `llm_usage` table. `by_model` breaks down calls, tokens, and cost per model.
+
+---
+
+## Web UI & Evaluation Harness
+
+- **Web UI (`GET /`, `/static/*`)**: Lightweight browser interface in `app/static/` featuring the Spring Boot version switch (`2.7` / `3.3` / `3.5`), cited Q&A, side-by-side version diff viewer, upgrade PR review tab, and live usage footer.
+- **80-Question Evaluation Harness (`app/eval_harness.py`, `docs/eval_80.json`, `scripts/run_eval.py`)**: Automated benchmark verifying zero wrong-version citations, out-of-scope refusal accuracy, expected keywords, and document citation coverage across `2.7`, `3.3`, and `3.5`.
 
 ---
 
