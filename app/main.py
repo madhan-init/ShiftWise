@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
 from app.db import get_usage, init_db, log_call
@@ -30,7 +33,16 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="ShiftWise — Spring Boot Migration Assistant", version="0.2.0", lifespan=lifespan)
 
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    """Serve the ShiftWise Web UI."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 def _log_error_and_raise(db: str, exc: LLMError) -> None:
